@@ -1,5 +1,4 @@
 package pipe
-
 import (
 	"fmt"
 	"io"
@@ -7,19 +6,16 @@ import (
 	"sync"
 	"time"
 )
-
 type LockablePipe struct {
 	input    io.Reader
 	received []byte
 	mu       sync.Mutex
 }
-
 func NewLockable(input io.Reader) *LockablePipe {
 	return &LockablePipe{
 		input:  input,
 	}
 }
-
 func (l *LockablePipe) Flush() []byte {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -27,7 +23,6 @@ func (l *LockablePipe) Flush() []byte {
 	l.received = nil
 	return output
 }
-
 func (l *LockablePipe) WaitForString(expected string, until time.Duration) error {
 	buffer := make([]byte, 0xff)
 	timer := time.NewTimer(until)

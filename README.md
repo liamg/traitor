@@ -59,3 +59,4 @@ If the machine you're attempting privesc on cannot reach GitHub to download the 
 - 28/04/21: [Intigriti Bug Bytes #120](https://blog.intigriti.com/2021/04/28/bug-bytes-120-macos-pwned-homebrew-rce-the-worlds-shortest-backdoor/) - Recommended tools
 - 09/03/21: [Hacker News thread](https://news.ycombinator.com/item?id=26224719)
 branch2 change3
+

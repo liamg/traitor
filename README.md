@@ -9,6 +9,7 @@ Traitor packages up a bunch of methods to exploit local misconfigurations and vu
 - 🐚 Nearly all of [GTFOBins](https://gtfobins.github.io/) (via `sudo`, `SUID` binaries, and file `capabilities`)
 - 📝 Writable privilege files (`/etc/passwd`, `/etc/shadow`) and a writable `docker.sock`
 - 👥 Dangerous group membership (`disk`, `lxd`)
+- 🔎 Informational enumeration: writable `$PATH` entries, NFS `no_root_squash`, readable secrets (SSH keys, `/etc/shadow`), writable `cron`/`systemd` units, and unusual SUID binaries
 - 🥪 `doas`/`opendoas` rules that grant a root shell
 - 🐧 CVE-2026-145930 (Dirty Wrap)
 - 🥪 CVE-2025-32463 (sudo chroot)

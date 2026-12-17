@@ -84,6 +84,7 @@ var rootCmd = &cobra.Command{
 		var checked int
 		var vulnNames []string
 		var vulnRegs []exploits.Registration
+		var infoNames []string
 		var exploitable []exploits.Registration
 		for _, exploit := range allExploits {
 			if shouldSkip(exploit.Name) {
@@ -96,10 +97,14 @@ var rootCmd = &cobra.Command{
 
 			vulnerable, done := tryExploit(ctx, exploit, localState, baseLog)
 			if vulnerable {
-				vulnNames = append(vulnNames, exploit.Name)
-				vulnRegs = append(vulnRegs, exploit)
-				if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
-					exploitable = append(exploitable, exploit)
+				if info, ok := exploit.Vulnerability.(exploits.Informational); ok && info.Informational() {
+					infoNames = append(infoNames, exploit.Name)
+				} else {
+					vulnNames = append(vulnNames, exploit.Name)
+					vulnRegs = append(vulnRegs, exploit)
+					if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
+						exploitable = append(exploitable, exploit)
+					}
 				}
 			}
 			if done {
@@ -136,7 +141,11 @@ var rootCmd = &cobra.Command{
 		case exploitName != "" && checked == 0:
 			baseLog.Step("No exploit found for '%s'.", exploitName)
 		case len(vulnNames) == 0:
-			baseLog.Step("Nothing found to exploit.")
+			if len(infoNames) > 0 {
+				baseLog.Step("No direct route to root, but %d informational finding(s) above.", len(infoNames))
+			} else {
+				baseLog.Step("Nothing found to exploit.")
+			}
 		case exploitName == "" && !runAnyExploit:
 			if len(exploitable) > 0 && interactive() {
 				offerExploit(ctx, exploitable, localState, baseLog)
@@ -147,6 +156,9 @@ var rootCmd = &cobra.Command{
 				suggest = exploitable[0].Name
 			}
 			baseLog.Footer(len(vulnNames), checked, time.Since(start), suggest)
+			if len(infoNames) > 0 {
+				baseLog.Step("Plus %d informational finding(s) above.", len(infoNames))
+			}
 		}
 	},
 }

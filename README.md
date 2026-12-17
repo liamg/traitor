@@ -4,15 +4,20 @@ Automatically exploit low-hanging fruit to pop a root shell. Linux privilege esc
 
 Traitor packages up a bunch of methods to exploit local misconfigurations and vulnerabilities in order to pop a root shell:
 
-- Nearly all of [GTFOBins](https://gtfobins.github.io/)
-- Writeable docker.sock
-- CVE-2022-0847 (Dirty pipe)
-- CVE-2021-4034 (pwnkit)
+- Nearly all of [GTFOBins](https://gtfobins.github.io/) (via `sudo`, `SUID` binaries, and file `capabilities`)
+- Writable privilege files (`/etc/passwd`, `/etc/shadow`, `sudoers`) and a writable `docker.sock`
+- Dangerous group membership (`disk`, `lxd`)
+- CVE-2026-145930 (Dirty Wrap)
+- CVE-2025-32463 (sudo chroot)
+- CVE-2023-2640 (GameOver(lay))
+- CVE-2023-22809 (sudoedit)
+- CVE-2022-0847 (Dirty Pipe)
+- CVE-2021-4034 (PwnKit)
 - CVE-2021-3560
 
 ![Demo](demo.gif)
 
-It'll exploit most sudo privileges listed in GTFOBins to pop a root shell, as well as exploiting issues like a writable `docker.sock`, or the recent dirty pipe (CVE-2022-0847). More routes to root will be added over time too.
+It'll exploit most sudo privileges listed in GTFOBins to pop a root shell, as well as a long list of common misconfigurations (SUID binaries, file capabilities, writable auth files, dangerous group membership) and recent local privilege escalations such as Dirty Wrap (CVE-2026-145930). More routes to root will be added over time too.
 
 ## Usage
 
@@ -40,15 +45,15 @@ Traitor will run on all Unix-like systems, though certain exploits will only fun
 
 ## Getting Traitor
 
-Grab a binary from the [releases page](https://github.com/liamg/traitor/releases), or use go:
+The quickest way is to grab the right binary for your machine and drop it in the current directory:
 
-```
-CGO_ENABLED=0 go get -u github.com/liamg/traitor/cmd/traitor
+```bash
+curl -sfL https://raw.githubusercontent.com/liamg/traitor/main/get.sh | sh; ./traitor
 ```
 
-For go1.18:
+You can also download a binary directly from the [releases page](https://github.com/liamg/traitor/releases), or build it with Go:
 
-```
+```bash
 CGO_ENABLED=0 go install github.com/liamg/traitor/cmd/traitor@latest
 ```
 

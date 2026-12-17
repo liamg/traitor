@@ -20,23 +20,56 @@ func (s *State) processSudoers(hostname string) {
 		return
 	}
 
-	lines := strings.Split(string(data), "\n")
-	commandSection := false
-	for _, line := range lines {
+	entries, targetPw := parseSudoersOutput(string(data), hostname)
+	s.SudoEntries = append(s.SudoEntries, entries...)
+	s.SudoTargetPw = targetPw
+}
 
-		if commandSection {
-			item, err := parseSudoLine(line, hostname)
-			if err != nil {
+// parseSudoersOutput parses `sudo -l` output into entries and reports whether a
+// targetpw/rootpw/runaspw default is in effect (sudo then wants the target
+// user's password rather than the invoking user's).
+func parseSudoersOutput(data, hostname string) (Sudoers, bool) {
+	var entries Sudoers
+	var targetPw bool
+
+	lines := strings.Split(data, "\n")
+	commandSection := false
+	defaultsSection := false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		if strings.Contains(line, "Matching Defaults entries") {
+			defaultsSection = true
+			continue
+		}
+		if defaultsSection {
+			if trimmed == "" {
+				defaultsSection = false
+			} else {
+				for _, tok := range strings.FieldsFunc(trimmed, func(r rune) bool {
+					return r == ',' || r == ' ' || r == '\t'
+				}) {
+					switch tok {
+					case "targetpw", "rootpw", "runaspw":
+						targetPw = true
+					}
+				}
 				continue
 			}
-			s.SudoEntries = append(s.SudoEntries, item)
+		}
+
+		if commandSection {
+			if item, err := parseSudoLine(line, hostname); err == nil {
+				entries = append(entries, item)
+			}
 		}
 
 		if strings.Contains(line, "may run the following") {
 			commandSection = true
-			continue
 		}
 	}
+
+	return entries, targetPw
 }
 
 type SudoEntry struct {

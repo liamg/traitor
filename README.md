@@ -1,19 +1,21 @@
-# Traitor
+<p align="center">
+  <img src="logo.png" alt="Traitor" width="440">
+</p>
 
-Automatically exploit low-hanging fruit to pop a root shell. Linux privilege escalation made easy!
+<p align="center">Automatically exploit low-hanging fruit to pop a root shell. Linux privilege escalation made easy!</p>
 
 Traitor packages up a bunch of methods to exploit local misconfigurations and vulnerabilities in order to pop a root shell:
 
-- Nearly all of [GTFOBins](https://gtfobins.github.io/) (via `sudo`, `SUID` binaries, and file `capabilities`)
-- Writable privilege files (`/etc/passwd`, `/etc/shadow`) and a writable `docker.sock`
-- Dangerous group membership (`disk`, `lxd`)
-- CVE-2026-145930 (Dirty Wrap)
-- CVE-2025-32463 (sudo chroot)
-- CVE-2023-2640 (GameOver(lay))
-- CVE-2023-22809 (sudoedit)
-- CVE-2022-0847 (Dirty Pipe)
-- CVE-2021-4034 (PwnKit)
-- CVE-2021-3560
+- 🐚 Nearly all of [GTFOBins](https://gtfobins.github.io/) (via `sudo`, `SUID` binaries, and file `capabilities`)
+- 📝 Writable privilege files (`/etc/passwd`, `/etc/shadow`) and a writable `docker.sock`
+- 👥 Dangerous group membership (`disk`, `lxd`)
+- 🐧 CVE-2026-145930 (Dirty Wrap)
+- 🥪 CVE-2025-32463 (sudo chroot)
+- 🐧 CVE-2023-2640 (GameOver(lay))
+- 🥪 CVE-2023-22809 (sudoedit)
+- 🐧 CVE-2022-0847 (Dirty Pipe)
+- 🪪 CVE-2021-4034 (PwnKit)
+- 🪪 CVE-2021-3560 (polkit auth bypass)
 
 ![Demo](demo.gif)
 

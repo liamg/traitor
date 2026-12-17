@@ -1,10 +1,14 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"os"
 	"os/user"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/liamg/traitor/internal/version"
 
@@ -14,18 +18,21 @@ import (
 	"github.com/liamg/traitor/pkg/exploits"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 var runAnyExploit bool
 var exploitName string
 var promptForPassword bool
 var skipExploits []string
+var quiet bool
 
 func init() {
 	rootCmd.PersistentFlags().BoolVarP(&runAnyExploit, "any", "a", runAnyExploit, "Attempt to exploit a vulnerability as soon as it is detected. Provides a shell where possible.")
 	rootCmd.PersistentFlags().BoolVarP(&promptForPassword, "with-password", "p", promptForPassword, "Prompt for the user password, if you know it. Can provide more GTFOBins possibilities via sudo.")
 	rootCmd.PersistentFlags().StringVarP(&exploitName, "exploit", "e", exploitName, "Run the specified exploit, if the system is found to be vulnerable. Provides a shell where possible.")
 	rootCmd.PersistentFlags().StringSliceVarP(&skipExploits, "skip", "k", skipExploits, "Exploit(s) to skip - specify multiple times to skip multiple exploits.")
+	rootCmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", quiet, "Hide the banner and machine summary.")
 }
 
 var rootCmd = &cobra.Command{
@@ -34,32 +41,36 @@ var rootCmd = &cobra.Command{
 	Long: `An extensible privilege escalation framework for Linux
                 Complete documentation is available at https://github.com/liamg/traitor`,
 	Args: cobra.ExactArgs(0),
-	PreRun: func(_ *cobra.Command, args []string) {
-		fmt.Printf("\x1b[34m"+`
-
-▀█▀ █▀█ ▄▀█ █ ▀█▀ █▀█ █▀█
-░█░ █▀▄ █▀█ █ ░█░ █▄█ █▀▄ %s
-`+"\x1b[31mhttps://github.com/liamg/traitor\n\n", version.Version)
-	},
 	Run: func(cmd *cobra.Command, args []string) {
 
 		ctx := context.Background()
 		baseLog := logger.New()
 
+		if !quiet {
+			baseLog.Banner(version.Version)
+		}
+
 		if user, err := user.Current(); err == nil && user.Uid == "0" {
-			baseLog.Printf("You are already root.")
+			baseLog.Step("You are already root.")
 			return
 		}
 
-		baseLog.Printf("Assessing machine state...")
+		baseLog.Step("Assessing machine state")
 		localState := state.New()
 		localState.HasPassword = promptForPassword
 		localState.Assess()
 
-		baseLog.Printf("Checking for opportunities...")
+		if !quiet {
+			baseLog.Context(machineFacts(localState)...)
+		}
+
 		allExploits := exploits.Get(exploits.SpeedAny)
-		var found bool
-		var vulnFound bool
+		baseLog.Step("Checking %d methods", len(allExploits))
+
+		start := time.Now()
+		var checked int
+		var vulnNames []string
+		var exploitable []exploits.Registration
 		for _, exploit := range allExploits {
 			if shouldSkip(exploit.Name) {
 				continue
@@ -67,23 +78,124 @@ var rootCmd = &cobra.Command{
 			if exploitName != "" && exploitName != exploit.Name {
 				continue
 			}
-			found = true
+			checked++
 
 			vulnerable, done := tryExploit(ctx, exploit, localState, baseLog)
 			if vulnerable {
-				vulnFound = true
+				vulnNames = append(vulnNames, exploit.Name)
+				if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
+					exploitable = append(exploitable, exploit)
+				}
 			}
 			if done {
-				baseLog.Printf("Done.")
 				return
 			}
 		}
-		if exploitName != "" && !found {
-			baseLog.Printf("No exploit found for '%s'", exploitName)
-		} else if !vulnFound {
-			baseLog.Printf("Nothing found to exploit.")
+
+		switch {
+		case exploitName != "" && checked == 0:
+			baseLog.Step("No exploit found for '%s'.", exploitName)
+		case len(vulnNames) == 0:
+			baseLog.Step("Nothing found to exploit.")
+		case exploitName == "" && !runAnyExploit:
+			if len(exploitable) > 0 && interactive() {
+				offerExploit(ctx, exploitable, localState, baseLog)
+				return
+			}
+			suggest := ""
+			if len(exploitable) > 0 {
+				suggest = exploitable[0].Name
+			}
+			baseLog.Footer(len(vulnNames), checked, time.Since(start), suggest)
 		}
 	},
+}
+
+// interactive reports whether we can prompt the user: both ends are a terminal.
+func interactive() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
+// offerExploit asks which finding to exploit and runs the chosen one, so the
+// user can go from scan to root shell without re-running with --exploit.
+func offerExploit(ctx context.Context, regs []exploits.Registration, s *state.State, baseLog logger.Logger) {
+	var chosen *exploits.Registration
+	if len(regs) == 1 {
+		baseLog.Confirm(regs[0].Name)
+		if yesNo(readLine()) {
+			chosen = &regs[0]
+		}
+	} else {
+		baseLog.MenuHeader(len(regs))
+		for i, r := range regs {
+			baseLog.Option(i+1, r.Name)
+		}
+		baseLog.OptionPlain(0, "none, exit")
+		baseLog.Prompt("Exploit which? [0]")
+		if i := parseChoice(readLine(), len(regs)); i >= 0 {
+			chosen = &regs[i]
+		}
+	}
+	if chosen == nil {
+		return
+	}
+	runChosen(ctx, *chosen, s, baseLog)
+}
+
+// runChosen exploits one registration, recovering from a panic so a broken
+// exploit reports cleanly instead of crashing the process.
+func runChosen(ctx context.Context, reg exploits.Registration, s *state.State, baseLog logger.Logger) {
+	log := baseLog.WithTitle(reg.Name)
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error("Recovered from panic: %v", r)
+		}
+	}()
+	exploitShell(ctx, reg, s, log)
+}
+
+func readLine() string {
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	return strings.TrimSpace(line)
+}
+
+func yesNo(in string) bool {
+	switch strings.ToLower(in) {
+	case "y", "yes":
+		return true
+	}
+	return false
+}
+
+// parseChoice maps a menu answer to a zero-based index, or -1 for none/invalid.
+func parseChoice(in string, n int) int {
+	i, err := strconv.Atoi(in)
+	if err != nil || i < 1 || i > n {
+		return -1
+	}
+	return i - 1
+}
+
+// machineFacts is the one-line machine summary shown under the banner.
+func machineFacts(s *state.State) []string {
+	facts := []string{"traitor " + version.Version}
+	if u, err := user.Current(); err == nil {
+		facts = append(facts, fmt.Sprintf("%s (uid %s)", u.Username, u.Uid))
+	}
+	if s.Hostname != "" {
+		facts = append(facts, s.Hostname)
+	}
+	if s.DistroID != "" {
+		distro := string(s.DistroID)
+		if s.DistroVersion != "" {
+			distro += " " + s.DistroVersion
+		}
+		facts = append(facts, distro)
+	}
+	if s.KernelVersion != "" {
+		facts = append(facts, s.KernelVersion)
+	}
+	return facts
 }
 
 // tryExploit runs a single exploit - detection, optional disclosure and, when
@@ -94,7 +206,7 @@ var rootCmd = &cobra.Command{
 func tryExploit(ctx context.Context, exploit exploits.Registration, localState *state.State, baseLog logger.Logger) (vulnerable, done bool) {
 	defer func() {
 		if r := recover(); r != nil {
-			baseLog.WithTitle("error").Printf("Recovered from panic in '%s': %v", exploit.Name, r)
+			baseLog.WithTitle(exploit.Name).Error("Recovered from panic: %v", r)
 			vulnerable = false
 			done = false
 		}
@@ -103,32 +215,43 @@ func tryExploit(ctx context.Context, exploit exploits.Registration, localState *
 	exploitLogger := baseLog.WithTitle(exploit.Name)
 	if !exploit.Vulnerability.IsVulnerable(ctx, localState, exploitLogger) {
 		if exploitName != "" {
-			exploitLogger.Printf("System is not vulnerable to '%s' - cannot exploit.", exploit.Name)
+			exploitLogger.Step("Not vulnerable to '%s'.", exploit.Name)
 		}
 		return false, false
 	}
 	if disclosure, ok := exploit.Vulnerability.(exploits.Disclosure); ok {
-		exploitLogger.Printf("Gathering information...")
 		if err := disclosure.Disclose(ctx, localState, exploitLogger); err != nil {
-			baseLog.WithTitle("error").Printf("Disclosure failed: %s", err)
+			exploitLogger.Error("Disclosure failed: %s", err)
 		}
 	}
-	if sheller, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
+	if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
 		if runAnyExploit || exploitName == exploit.Name {
-			exploitLogger.Printf("Opportunity found, trying to exploit it...")
-			if err := sheller.Shell(ctx, localState, exploitLogger); err != nil {
-				baseLog.WithTitle("error").Printf("Exploit failed: %s", err)
-				baseLog.Printf("Continuing to look for opportunities")
-				return false, false
+			if exploitShell(ctx, exploit, localState, exploitLogger) {
+				return true, true
 			}
-			exploitLogger.Printf("Session complete.")
-			return true, true
+			baseLog.Step("Continuing to look for opportunities.")
+			return false, false
 		}
-		exploitLogger.Printf("System is vulnerable! Run again with '--exploit %s' to exploit it.", exploit.Name)
 	} else if exploitName != "" {
-		exploitLogger.Printf("No local exploit available for '%s'", exploit.Name)
+		exploitLogger.Detail("No local exploit available.")
 	}
 	return true, false
+}
+
+// exploitShell runs an exploit's shell, logging the step, and reports whether a
+// root shell was obtained. Shared by the --exploit/--any and interactive paths.
+func exploitShell(ctx context.Context, reg exploits.Registration, s *state.State, log logger.Logger) bool {
+	sheller, ok := reg.Vulnerability.(exploits.ShellDropper)
+	if !ok {
+		return false
+	}
+	log.Detail("Exploiting...")
+	if err := sheller.Shell(ctx, s, log); err != nil {
+		log.Error("Exploit failed: %s", err)
+		return false
+	}
+	log.Success("Done.")
+	return true
 }
 
 func shouldSkip(id string) bool {

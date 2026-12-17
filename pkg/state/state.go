@@ -5,6 +5,7 @@ import "os"
 type State struct {
 	HasPassword   bool
 	SudoEntries   Sudoers
+	SudoTargetPw  bool
 	Hostname      string
 	DistroID      DistributionID
 	DistroVersion string

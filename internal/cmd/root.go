@@ -64,37 +64,18 @@ var rootCmd = &cobra.Command{
 			if shouldSkip(exploit.Name) {
 				continue
 			}
-			if exploitName == "" || exploitName == exploit.Name {
-				found = true
-				exploitLogger := baseLog.WithTitle(exploit.Name)
-				if exploit.Vulnerability.IsVulnerable(ctx, localState, exploitLogger) {
-					vulnFound = true
-					if disclosure, ok := exploit.Vulnerability.(exploits.Disclosure); ok {
-						exploitLogger.Printf("Gathering information...")
-						if err := disclosure.Disclose(ctx, localState, exploitLogger); err != nil {
-							baseLog.WithTitle("error").Printf("Disclosure failed: %s", err)
-						}
-					}
-					if sheller, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
-						if runAnyExploit || exploitName == exploit.Name {
-							exploitLogger.Printf("Opportunity found, trying to exploit it...")
-							if err := sheller.Shell(ctx, localState, exploitLogger); err != nil {
-								baseLog.WithTitle("error").Printf("Exploit failed: %s", err)
-								baseLog.Printf("Continuing to look for opportunities")
-								vulnFound = false
-								continue
-							}
-							exploitLogger.Printf("Session complete.")
-							baseLog.Printf("Done.")
-							return
-						}
-						exploitLogger.Printf("System is vulnerable! Run again with '--exploit %s' to exploit it.", exploit.Name)
-					} else if exploitName != "" {
-						exploitLogger.Printf("No local exploit available for '%s'", exploit.Name)
-					}
-				} else if exploitName != "" {
-					exploitLogger.Printf("System is not vulnerable to '%s' - cannot exploit.", exploit.Name)
-				}
+			if exploitName != "" && exploitName != exploit.Name {
+				continue
+			}
+			found = true
+
+			vulnerable, done := tryExploit(ctx, exploit, localState, baseLog)
+			if vulnerable {
+				vulnFound = true
+			}
+			if done {
+				baseLog.Printf("Done.")
+				return
 			}
 		}
 		if exploitName != "" && !found {
@@ -103,6 +84,51 @@ var rootCmd = &cobra.Command{
 			baseLog.Printf("Nothing found to exploit.")
 		}
 	},
+}
+
+// tryExploit runs a single exploit - detection, optional disclosure and, when
+// permitted, exploitation - inside a recover so that a panic in one exploit is
+// logged and the caller can carry on to the others instead of the whole run
+// crashing. It reports whether the system was found vulnerable, and whether a
+// shell was successfully obtained (in which case the caller should stop).
+func tryExploit(ctx context.Context, exploit exploits.Registration, localState *state.State, baseLog logger.Logger) (vulnerable, done bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			baseLog.WithTitle("error").Printf("Recovered from panic in '%s': %v", exploit.Name, r)
+			vulnerable = false
+			done = false
+		}
+	}()
+
+	exploitLogger := baseLog.WithTitle(exploit.Name)
+	if !exploit.Vulnerability.IsVulnerable(ctx, localState, exploitLogger) {
+		if exploitName != "" {
+			exploitLogger.Printf("System is not vulnerable to '%s' - cannot exploit.", exploit.Name)
+		}
+		return false, false
+	}
+	if disclosure, ok := exploit.Vulnerability.(exploits.Disclosure); ok {
+		exploitLogger.Printf("Gathering information...")
+		if err := disclosure.Disclose(ctx, localState, exploitLogger); err != nil {
+			baseLog.WithTitle("error").Printf("Disclosure failed: %s", err)
+		}
+	}
+	if sheller, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
+		if runAnyExploit || exploitName == exploit.Name {
+			exploitLogger.Printf("Opportunity found, trying to exploit it...")
+			if err := sheller.Shell(ctx, localState, exploitLogger); err != nil {
+				baseLog.WithTitle("error").Printf("Exploit failed: %s", err)
+				baseLog.Printf("Continuing to look for opportunities")
+				return false, false
+			}
+			exploitLogger.Printf("Session complete.")
+			return true, true
+		}
+		exploitLogger.Printf("System is vulnerable! Run again with '--exploit %s' to exploit it.", exploit.Name)
+	} else if exploitName != "" {
+		exploitLogger.Printf("No local exploit available for '%s'", exploit.Name)
+	}
+	return true, false
 }
 
 func shouldSkip(id string) bool {

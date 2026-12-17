@@ -182,6 +182,18 @@ func (logger Logger) Shell() {
 	_ = tml.Printf("\r\n<darkgrey>──</darkgrey> <lightgreen>root shell</lightgreen> <dim>· exit to clean up</dim> <darkgrey>%s</darkgrey>\r\n", strings.Repeat("─", n))
 }
 
+// Advice prints hardening guidance for one finding under --harden: the finding
+// name on its own line, with each line of advice indented beneath it.
+func (logger Logger) Advice(name, text string) {
+	if logger.silenced {
+		return
+	}
+	_ = tml.Printf("\r<yellow>⚑</yellow> <bold>%s</bold>\r\n", name)
+	for _, line := range strings.Split(text, "\n") {
+		_ = tml.Printf("  <dim>%s</dim>\r\n", line)
+	}
+}
+
 // Footer closes a scan: how many ways to root were found, how many methods ran,
 // how long it took, and one command to exploit a finding.
 func (logger Logger) Footer(ways, checked int, elapsed time.Duration, suggest string) {

@@ -44,6 +44,12 @@ Run with the `-e`/`--exploit` flag to attempt to exploit a specific vulnerabilit
 traitor -p -e docker:writable-socket
 ```
 
+Run with the `-H`/`--harden` flag to scan without exploiting anything and instead print hardening advice for each discovered vulnerability. Useful for defenders who want to know how to close the holes traitor finds.
+
+```bash
+traitor -H
+```
+
 ## Supported Platforms
 
 Traitor will run on all Unix-like systems, though certain exploits will only function on certain systems.

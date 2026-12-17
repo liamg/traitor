@@ -26,6 +26,7 @@ var exploitName string
 var promptForPassword bool
 var skipExploits []string
 var quiet bool
+var hardenAdvice bool
 
 func init() {
 	rootCmd.PersistentFlags().BoolVarP(&runAnyExploit, "any", "a", runAnyExploit, "Attempt to exploit a vulnerability as soon as it is detected. Provides a shell where possible.")
@@ -33,6 +34,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVarP(&exploitName, "exploit", "e", exploitName, "Run the specified exploit, if the system is found to be vulnerable. Provides a shell where possible.")
 	rootCmd.PersistentFlags().StringSliceVarP(&skipExploits, "skip", "k", skipExploits, "Exploit(s) to skip - specify multiple times to skip multiple exploits.")
 	rootCmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", quiet, "Hide the banner and machine summary.")
+	rootCmd.PersistentFlags().BoolVarP(&hardenAdvice, "harden", "H", hardenAdvice, "Print hardening advice for each discovered vulnerability instead of exploiting it.")
 }
 
 var rootCmd = &cobra.Command{
@@ -70,6 +72,7 @@ var rootCmd = &cobra.Command{
 		start := time.Now()
 		var checked int
 		var vulnNames []string
+		var vulnRegs []exploits.Registration
 		var exploitable []exploits.Registration
 		for _, exploit := range allExploits {
 			if shouldSkip(exploit.Name) {
@@ -83,6 +86,7 @@ var rootCmd = &cobra.Command{
 			vulnerable, done := tryExploit(ctx, exploit, localState, baseLog)
 			if vulnerable {
 				vulnNames = append(vulnNames, exploit.Name)
+				vulnRegs = append(vulnRegs, exploit)
 				if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
 					exploitable = append(exploitable, exploit)
 				}
@@ -90,6 +94,12 @@ var rootCmd = &cobra.Command{
 			if done {
 				return
 			}
+		}
+
+		if hardenAdvice {
+			printAdvice(vulnRegs, baseLog)
+			baseLog.Footer(len(vulnNames), checked, time.Since(start), "")
+			return
 		}
 
 		switch {
@@ -225,7 +235,7 @@ func tryExploit(ctx context.Context, exploit exploits.Registration, localState *
 		}
 	}
 	if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
-		if runAnyExploit || exploitName == exploit.Name {
+		if !hardenAdvice && (runAnyExploit || exploitName == exploit.Name) {
 			if exploitShell(ctx, exploit, localState, exploitLogger) {
 				return true, true
 			}
@@ -252,6 +262,25 @@ func exploitShell(ctx context.Context, reg exploits.Registration, s *state.State
 	}
 	log.Success("Done.")
 	return true
+}
+
+// printAdvice prints hardening advice for each discovered vulnerability that
+// provides it (the --harden path). It never exploits anything.
+func printAdvice(regs []exploits.Registration, baseLog logger.Logger) {
+	var shown int
+	for _, reg := range regs {
+		advisor, ok := reg.Vulnerability.(exploits.Advisor)
+		if !ok {
+			continue
+		}
+		if text := advisor.Advice(); text != "" {
+			baseLog.Advice(reg.Name, text)
+			shown++
+		}
+	}
+	if shown == 0 {
+		baseLog.Step("No hardening advice available for the findings.")
+	}
 }
 
 func shouldSkip(id string) bool {

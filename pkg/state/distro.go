@@ -29,12 +29,17 @@ func (s *State) processDistro() {
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.HasPrefix(line, "ID=") {
-			s.DistroID = DistributionID(strings.TrimSpace(line[3:]))
+			s.DistroID = DistributionID(unquote(line[3:]))
 		}
 		if strings.HasPrefix(line, "VERSION=") {
-			s.DistroVersion = strings.TrimSpace(line[8:])
+			s.DistroVersion = unquote(line[8:])
 		}
 	}
+}
+
+// unquote trims whitespace and any surrounding quotes from an os-release value.
+func unquote(v string) string {
+	return strings.Trim(strings.TrimSpace(v), `"'`)
 }
 
 func (s *State) IsDebianLike() bool {

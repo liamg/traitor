@@ -78,3 +78,37 @@ func TestTryExploitRecoversAndReports(t *testing.T) {
 		})
 	}
 }
+
+func TestParseChoice(t *testing.T) {
+	cases := []struct {
+		in   string
+		n    int
+		want int
+	}{
+		{"1", 3, 0},
+		{"3", 3, 2},
+		{"0", 3, -1},
+		{"4", 3, -1},
+		{"", 3, -1},
+		{"x", 3, -1},
+		{"-1", 3, -1},
+	}
+	for _, c := range cases {
+		if got := parseChoice(c.in, c.n); got != c.want {
+			t.Errorf("parseChoice(%q, %d) = %d, want %d", c.in, c.n, got, c.want)
+		}
+	}
+}
+
+func TestYesNo(t *testing.T) {
+	for _, in := range []string{"y", "Y", "yes", "YES"} {
+		if !yesNo(in) {
+			t.Errorf("yesNo(%q) = false, want true", in)
+		}
+	}
+	for _, in := range []string{"n", "no", "", "nope", "1"} {
+		if yesNo(in) {
+			t.Errorf("yesNo(%q) = true, want false", in)
+		}
+	}
+}

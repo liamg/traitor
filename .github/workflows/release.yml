@@ -21,7 +21,7 @@ jobs:
   build:
     strategy:
       matrix:
-        arch: [amd64, arm64, 386]
+        arch: [amd64, arm64, 386, arm, riscv64]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

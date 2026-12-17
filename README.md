@@ -16,6 +16,7 @@ Traitor packages up a bunch of methods to exploit local misconfigurations and vu
 - 🐧 CVE-2022-0847 (Dirty Pipe)
 - 🪪 CVE-2021-4034 (PwnKit)
 - 🪪 CVE-2021-3560 (polkit auth bypass)
+- 🐧 CVE-2016-5195 (Dirty COW)
 
 ![Demo](demo.gif)
 

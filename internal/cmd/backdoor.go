@@ -61,7 +61,7 @@ var backdoorUninstallCmd = &cobra.Command{
 				fail("Not a backdoor.")
 			}
 		} else {
-			path = args[1]
+			path = args[0]
 		}
 
 		if err := backdoor.Uninstall(path); err != nil {

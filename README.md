@@ -5,7 +5,7 @@ Automatically exploit low-hanging fruit to pop a root shell. Linux privilege esc
 Traitor packages up a bunch of methods to exploit local misconfigurations and vulnerabilities in order to pop a root shell:
 
 - Nearly all of [GTFOBins](https://gtfobins.github.io/) (via `sudo`, `SUID` binaries, and file `capabilities`)
-- Writable privilege files (`/etc/passwd`, `/etc/shadow`, `sudoers`) and a writable `docker.sock`
+- Writable privilege files (`/etc/passwd`, `/etc/shadow`) and a writable `docker.sock`
 - Dangerous group membership (`disk`, `lxd`)
 - CVE-2026-145930 (Dirty Wrap)
 - CVE-2025-32463 (sudo chroot)

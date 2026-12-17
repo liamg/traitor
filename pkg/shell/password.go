@@ -12,7 +12,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/liamg/traitor/internal/pipe"
 	"github.com/liamg/traitor/pkg/logger"
-	"golang.org/x/crypto/ssh/terminal"
+	terminal "golang.org/x/term"
 )
 
 func WithPassword(username, password string, log logger.Logger) error {

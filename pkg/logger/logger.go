@@ -90,6 +90,7 @@ var categoryIcons = map[string]string{
 	"gtfobins":     "🐚",
 	"suid":         "🪄",
 	"writable":     "📝",
+	"enum":         "🔎",
 }
 
 // Icon returns the bullet for an exploit name's category, or a plain dot.

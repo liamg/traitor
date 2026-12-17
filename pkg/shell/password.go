@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -15,10 +16,45 @@ import (
 	"golang.org/x/crypto/ssh/terminal"
 )
 
+// standardPath is appended to the child's PATH so that sh and su resolve even
+// when traitor was launched with an empty or minimal environment.
+const standardPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+// findShell resolves an absolute path to a shell, falling back to well-known
+// locations so we never depend on PATH containing sh (see issue #144).
+func findShell() string {
+	if p, err := exec.LookPath("sh"); err == nil {
+		return p
+	}
+	for _, c := range []string{"/bin/sh", "/usr/bin/sh", "/bin/bash", "/usr/bin/bash"} {
+		if fi, err := os.Stat(c); err == nil && !fi.IsDir() {
+			return c
+		}
+	}
+	return "sh"
+}
+
+// withStandardPath returns env with the standard system directories merged into
+// PATH, so commands spawned by the shell (e.g. su) can be found.
+func withStandardPath(env []string) []string {
+	for i, e := range env {
+		if strings.HasPrefix(e, "PATH=") {
+			if v := strings.TrimPrefix(e, "PATH="); v != "" {
+				env[i] = "PATH=" + v + ":" + standardPath
+			} else {
+				env[i] = "PATH=" + standardPath
+			}
+			return env
+		}
+	}
+	return append(env, "PATH="+standardPath)
+}
+
 func WithPassword(username, password string, log logger.Logger) error {
 	log.Printf("Setting up tty...")
 
-	cmd := exec.Command("sh", "-c", fmt.Sprintf("su - %s", username))
+	cmd := exec.Command(findShell(), "-c", fmt.Sprintf("su - %s", username))
+	cmd.Env = withStandardPath(os.Environ())
 
 	// Start the command with a pty.
 	ptmx, err := pty.Start(cmd)

@@ -13,7 +13,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/liamg/traitor/internal/pipe"
 	"github.com/liamg/traitor/pkg/logger"
-	"golang.org/x/crypto/ssh/terminal"
+	terminal "golang.org/x/term"
 )
 
 // standardPath is appended to the child's PATH so that sh and su resolve even

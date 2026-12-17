@@ -27,6 +27,8 @@ var promptForPassword bool
 var skipExploits []string
 var quiet bool
 var hardenAdvice bool
+var jsonOutput bool
+var checkOnly bool
 
 func init() {
 	rootCmd.PersistentFlags().BoolVarP(&runAnyExploit, "any", "a", runAnyExploit, "Attempt to exploit a vulnerability as soon as it is detected. Provides a shell where possible.")
@@ -35,6 +37,8 @@ func init() {
 	rootCmd.PersistentFlags().StringSliceVarP(&skipExploits, "skip", "k", skipExploits, "Exploit(s) to skip - specify multiple times to skip multiple exploits.")
 	rootCmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", quiet, "Hide the banner and machine summary.")
 	rootCmd.PersistentFlags().BoolVarP(&hardenAdvice, "harden", "H", hardenAdvice, "Print hardening advice for each discovered vulnerability instead of exploiting it.")
+	rootCmd.PersistentFlags().BoolVarP(&checkOnly, "check", "c", checkOnly, "Only check for vulnerabilities; never attempt exploitation or prompt.")
+	rootCmd.PersistentFlags().BoolVar(&jsonOutput, "json", jsonOutput, "Output findings as JSON. Implies --check (no exploitation).")
 }
 
 var rootCmd = &cobra.Command{
@@ -47,13 +51,20 @@ var rootCmd = &cobra.Command{
 
 		ctx := context.Background()
 		baseLog := logger.New()
+		if jsonOutput {
+			baseLog = baseLog.Silenced()
+		}
 
 		if !quiet {
 			baseLog.Banner(version.Version)
 		}
 
 		if user, err := user.Current(); err == nil && user.Uid == "0" {
-			baseLog.Step("You are already root.")
+			if jsonOutput {
+				emitJSON(jsonReport{Findings: []jsonFinding{}})
+			} else {
+				baseLog.Step("You are already root.")
+			}
 			return
 		}
 
@@ -96,10 +107,29 @@ var rootCmd = &cobra.Command{
 			}
 		}
 
+		if jsonOutput {
+			emitJSON(buildReport(localState, checked, vulnRegs))
+			if len(vulnNames) > 0 {
+				os.Exit(2)
+			}
+			return
+		}
 		if hardenAdvice {
 			printAdvice(vulnRegs, baseLog)
 			baseLog.Footer(len(vulnNames), checked, time.Since(start), "")
 			return
+		}
+		if checkOnly {
+			if len(vulnNames) == 0 {
+				baseLog.Step("Nothing found to exploit.")
+				return
+			}
+			suggest := ""
+			if len(exploitable) > 0 {
+				suggest = exploitable[0].Name
+			}
+			baseLog.Footer(len(vulnNames), checked, time.Since(start), suggest)
+			os.Exit(2)
 		}
 
 		switch {
@@ -235,7 +265,7 @@ func tryExploit(ctx context.Context, exploit exploits.Registration, localState *
 		}
 	}
 	if _, ok := exploit.Vulnerability.(exploits.ShellDropper); ok {
-		if !hardenAdvice && (runAnyExploit || exploitName == exploit.Name) {
+		if !hardenAdvice && !checkOnly && !jsonOutput && (runAnyExploit || exploitName == exploit.Name) {
 			if exploitShell(ctx, exploit, localState, exploitLogger) {
 				return true, true
 			}

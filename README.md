@@ -50,6 +50,20 @@ Run with the `-H`/`--harden` flag to scan without exploiting anything and instea
 traitor -H
 ```
 
+Run with the `-c`/`--check` flag to only report what traitor finds, without ever attempting to exploit anything or prompting you. Add `--json` for machine-readable output, handy for CI or feeding another tool.
+
+```bash
+traitor -c            # human-readable, detection only
+traitor --json        # machine-readable, detection only
+```
+
+## Detection, safety & cleanup
+
+- **Detection is non-destructive and runs first.** A plain `traitor` run only *detects*. It never attempts exploitation unless you ask for it with `-a`/`--any`, `-e`/`--exploit`, or by confirming the interactive prompt. `-c`/`--check`, `--json` and `-H`/`--harden` never exploit at all.
+- **Exploits clean up after themselves.** Where an exploit has to change the system (for example briefly writing to `/etc/passwd`), it backs up the original first and restores it when you exit the root shell — and also if traitor is terminated (`SIGTERM`) part way through, so the machine is left as it was found. If a cleanup step can't complete, traitor tells you exactly what to tidy up by hand.
+- **Exit codes** (in `-c`/`--check` and `--json` modes): `0` — nothing found; `2` — one or more vulnerabilities found; `1` — traitor itself errored.
+
+
 ## Supported Platforms
 
 Traitor will run on all Unix-like systems, though certain exploits will only function on certain systems.

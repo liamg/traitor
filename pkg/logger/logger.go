@@ -182,6 +182,14 @@ func (logger Logger) Shell() {
 	_ = tml.Printf("\r\n<darkgrey>──</darkgrey> <lightgreen>root shell</lightgreen> <dim>· exit to clean up</dim> <darkgrey>%s</darkgrey>\r\n", strings.Repeat("─", n))
 }
 
+// Heading prints a blank line followed by a bold section heading.
+func (logger Logger) Heading(text string) {
+	if logger.silenced {
+		return
+	}
+	_ = tml.Printf("\r\n<bold>%s</bold>\r\n", text)
+}
+
 // Advice prints hardening guidance for one finding under --harden: the finding
 // name on its own line, with each line of advice indented beneath it.
 func (logger Logger) Advice(name, text string) {

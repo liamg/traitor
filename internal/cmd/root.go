@@ -267,19 +267,26 @@ func exploitShell(ctx context.Context, reg exploits.Registration, s *state.State
 // printAdvice prints hardening advice for each discovered vulnerability that
 // provides it (the --harden path). It never exploits anything.
 func printAdvice(regs []exploits.Registration, baseLog logger.Logger) {
-	var shown int
+	type adviceItem struct{ name, text string }
+	var items []adviceItem
 	for _, reg := range regs {
 		advisor, ok := reg.Vulnerability.(exploits.Advisor)
 		if !ok {
 			continue
 		}
 		if text := advisor.Advice(); text != "" {
-			baseLog.Advice(reg.Name, text)
-			shown++
+			items = append(items, adviceItem{name: reg.Name, text: text})
 		}
 	}
-	if shown == 0 {
+
+	if len(items) == 0 {
 		baseLog.Step("No hardening advice available for the findings.")
+		return
+	}
+
+	baseLog.Heading("Hardening Advice")
+	for _, item := range items {
+		baseLog.Advice(item.name, item.text)
 	}
 }
 
